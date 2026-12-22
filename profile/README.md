@@ -1,231 +1,124 @@
 <div align="center">
 
-<img src="assets/hunter-sim-logo.png" width="160" alt="HunterOpensource logo" />
+<img src="assets/hunter-sim-logo.png" width="108" alt="HunterOpensource" />
 
 # HunterOpensource
 
-**Hunter130 系列人形机器人的开源训练与仿真组织**
+**Hunter130 系列人形机器人 · 桌面仿真、运动控制训练与 ROS 2 实机部署**
 
-GPU 并行仿真训练 → ONNX 策略导出 → 桌面仿真演示
+[快速体验](https://github.com/HunterOpensource/hunter_sim#readme) · [机器人模型](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots) · [实机指南](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.zh-CN.md) · [English](https://github.com/HunterOpensource/.github/blob/main/profile/README.en.md)
 
-</div>
-
----
-
-## 目录
-
-- [1. 组织简介](#1-组织简介)
-- [2. 机器人本体：Hunter130 系列](#2-机器人本体hunter130-系列)
-- [3. 总体架构与技术栈](#3-总体架构与技术栈)
-- [4. 仓库详解](#4-仓库详解)
-- [5. 快速开始](#5-快速开始)
-- [6. 演示动作库](#6-演示动作库)
-- [7. 许可证与致谢](#7-许可证与致谢)
-- [8. 联系与贡献](#8-联系与贡献)
-
----
-
-## 1. 组织简介
-
-HunterOpensource 围绕 **Hunter130 系列人形机器人**，提供从 GPU 并行仿真训练（`mjlab_research` / `amp` / `supermimic`）到 ONNX 导出、桌面仿真演示（`hunter_sim`）的完整开源链路。三款机型共享同一套模型资产、训练配置与动作数据，换机型不换流程。
-
-<div align="center">
-
-| | | |
-| --- | --- | --- |
-| <img src="assets/walk-hunter130s.gif" width="260" alt="Hunter130S 行走" /> | <img src="assets/backflip.gif" width="260" alt="后空翻" /> | <img src="assets/dance-popping.gif" width="260" alt="震感舞" /> |
-| AMP 速度跟踪行走 | SuperMimic 后空翻跟踪 | SuperMimic 舞蹈跟踪 |
+| AMP 行走 | SuperMimic 后空翻 | 灵巧手遥操 |
+| :---: | :---: | :---: |
+| <img src="assets/walk-hunter130s.gif" width="270" alt="Hunter130S 跟随速度指令行走" /> | <img src="assets/backflip.gif" width="270" alt="机器人在 MuJoCo 中完成后空翻并恢复站姿" /> | <img src="assets/dexhand.gif" width="270" alt="Hunter130S 灵巧手仿真" /> |
 
 </div>
 
----
+HunterOpensource 围绕 Hunter130 系列人形机器人，开放了三款机型的机械模型、训练代码、预训练策略和 ROS 2 控制器。你可以先在 MuJoCo 里体验行走和全身动作跟踪，再用自己的动作数据训练策略，最后在桌面仿真中验证准备部署到实机的模型和策略。
 
-## 2. 机器人本体：Hunter130 系列
+这套工具支持两类控制任务。给出前进速度和转向指令时，**AMP** 让机器人自己决定怎样迈步。给出一段太极拳或实时动捕轨迹时，**SuperMimic** 让机器人跟随身体各部位的目标姿态，同时保持平衡。
 
-| 机型 | 自由度 | 构成 | 质量 | 身高 | 说明 |
-| --- | --- | --- | --- | --- | --- |
-| `hunter130_25dof` | 25 | 腿 6×2 + 腰 3 + 臂 5×2 | ≈ 30.9 kg | ≈ 1.18 m | EncosTech 原版，手腕仅 roll |
-| `hunter130_29dof` | 29 | 上表 + 腕 pitch/yaw ×2 | ≈ 32.0 kg | ≈ 1.18 m | Hunter130 本体 + Hunter130S 前臂混装 |
-| `hunter130s` | 29 | 腿 6×2 + 腰 3 + 臂 7×2 | ≈ 37.6 kg | ≈ 1.33 m | Hunter130S 整机，三自由度腕 |
-| `hunter130s_dexhand` | 29 + 21×2 | 上表 + EC-DexHand v2 | — | ≈ 1.33 m | 演示变体，手指位置伺服 |
+## 第一次使用
 
-模型取自 EncosTech `hunter130_hardware` 与 S130 模型包，29DoF 为混装派生，均以 **BSD-3-Clause** 分发；`motors.json` 逐关节给出刚度、阻尼与力矩上限，训练与仿真共用。
-
-<div align="center">
-<table>
-<tr>
-<td><img src="assets/walk-hunter130-25dof.gif" width="300" alt="Hunter130 25DoF 行走" /><br /><sub><b>25DoF</b>：手腕仅 roll</sub></td>
-<td><img src="assets/walk-hunter130-29dof.gif" width="300" alt="Hunter130 29DoF 行走" /><br /><sub><b>29DoF</b>：混装前臂</sub></td>
-<td><img src="assets/walk-hunter130s.gif" width="300" alt="Hunter130S 行走" /><br /><sub><b>Hunter130S</b>：三自由度腕</sub></td>
-</tr>
-</table>
-</div>
-
----
-
-## 3. 总体架构与技术栈
-
-```mermaid
-flowchart LR
-    subgraph base["仿真基座"]
-        M["mjlab_research<br />MuJoCo Warp · Hunter 资产 · 动作加载"]
-    end
-    subgraph train["策略训练"]
-        A["amp<br />速度跟踪 + 跌倒恢复"]
-        S["supermimic<br />全身动作跟踪"]
-    end
-    subgraph demo["演示应用"]
-        H["hunter_sim<br />桌面 MuJoCo 仿真"]
-    end
-    subgraph real["实机运行"]
-        I["env_installer<br />系统环境一键安装"]
-        D["hunter_deploy<br />ROS 2 实机部署"]
-    end
-    M --> A
-    M --> S
-    A -- "amp.onnx" --> H
-    S -- "mimic.onnx / skills.onnx" --> H
-    A -- "ONNX 策略" --> D
-    S -- "ONNX 策略" --> D
-    I --> D
-```
-
-| 仓库 | 角色 |
-| --- | --- |
-| [mjlab_research](https://github.com/HunterOpensource/mjlab_research) | GPU 仿真与强化学习基座（MuJoCo Warp、RSL-RL、ONNX 导出） |
-| [amp](https://github.com/HunterOpensource/amp) | AMP 运动控制训练（mjlab + 内置 rsl_rl） |
-| [supermimic](https://github.com/HunterOpensource/supermimic) | 全身动作跟踪训练（可微世界模型） |
-| [hunter_sim](https://github.com/HunterOpensource/hunter_sim) | 桌面仿真与策略演示（MuJoCo、ONNX Runtime、PySide6） |
-| [hunter_deploy](https://github.com/HunterOpensource/hunter_deploy) | 实机部署（ROS 2） |
-| [env_installer](https://github.com/HunterOpensource/env_installer) | 实机环境一键安装（ROS 2 + 系统依赖） |
-
-**技术栈**：Python 3.12/3.13 · MuJoCo / MuJoCo Warp · PyTorch · RSL-RL（AMP-PPO）· 可微世界模型 · ONNX Runtime · PySide6 · viser。
-
----
-
-## 4. 仓库详解
-
-### 4.1 mjlab_research — GPU 加速仿真与强化学习基座
-
-**仓库地址**：<https://github.com/HunterOpensource/mjlab_research>
-
-[mjlab](https://github.com/mujocolab/mjlab) 的研究分支（mujocolab → HybridRobotics → HunterOpensource）：基于 **MuJoCo Warp** 的 Isaac Lab 风格环境 API，是 supermimic 训练与 Hunter 资产的共同基座。提供三机型资产库、多片段动作加载与统一 ONNX 导出。
+在 Ubuntu 24.04 桌面上运行 **[hunter_sim](https://github.com/HunterOpensource/hunter_sim)**。仓库自带模型、ONNX 策略和 11 段示例动作，无需安装 ROS 2、连接实机或训练策略。
 
 ```bash
-uv run demo
-uv run train <TASK> --env.scene.num-envs 4096
-uv run play <TASK> --video   # 回放并导出 MP4
-```
-
-### 4.2 amp — 运动控制：速度跟踪与跌倒恢复
-
-**仓库地址**：<https://github.com/HunterOpensource/amp>
-
-AMP + PPO 运动控制训练：一个策略同时覆盖**速度跟踪**与**跌倒起身**。任务 `Hunter130-{25DoF,29DoF,S}-AMP-{Flat,Rough}`，每机型 18 段 50 Hz 参考动作。用法见[中文训练指南](https://github.com/HunterOpensource/amp/blob/main/README_zh.md)。
-
-```bash
-cd amp && python -m pip install -e .    # 另需拷贝 mjlab_patch 观测补丁，详见指南
-python -m scripts.train Hunter130S-AMP-Flat --env.scene.num-envs=256
-python -m scripts.play  Hunter130S-AMP-Flat   # 回放并导出 ONNX
-```
-
-### 4.3 supermimic — 全身动作跟踪
-
-**仓库地址**：<https://github.com/HunterOpensource/supermimic>
-
-用**一个可微世界模型**训练全身动作跟踪策略，逐帧跟踪参考动作（舞蹈、武术等大幅动作）。[论文 arXiv:2610.28480](https://arxiv.org/abs/2610.28480) · [项目主页](https://supermimic.github.io)
-
-- **任务**：`SuperMimic-{GenCoord,MaxCoord}-{Hunter130-25DoF,Hunter130-29DoF,Hunter130S,G1}`（关节空间 / 逐刚体两种状态表示）；参考窗口 10 帧跨步采样。
-- **用法**（需与 mjlab_research 同级克隆；导出 `policy_motion.onnx` → hunter_sim 的 `mimic.onnx` / `skills.onnx`）：
-
-```bash
-uv run src/supermimic/scripts/train.py SuperMimic-GenCoord-Hunter130S --runner.run-name ...
-uv run src/supermimic/scripts/play.py SuperMimic-GenCoord-Hunter130S --wandb-path <RUN_PATH>
-```
-
-### 4.4 hunter_sim — 桌面仿真与策略演示
-
-**仓库地址**：<https://github.com/HunterOpensource/hunter_sim>
-
-Ubuntu 24.04 的 MuJoCo 桌面应用（PySide6，无 ROS）：键盘 / iBUS 遥控 / Rebocap 动捕 / EC 手套驱动四款机型（`--robot hunter130s|25dof|29dof|dexhand`），实时运行 AMP 走路与 SuperMimic 跟踪策略（50 Hz ONNX）。
-
-- **模式**：动作库 11 段（策略跟踪 / 参考回放两种播放）；110 N 鼠标拖拽抗扰动（橙色力箭头）；免安装便携包。
-- **启动**：
-
-```bash
+git clone --depth 1 https://github.com/HunterOpensource/hunter_sim.git
 cd hunter_sim
+sudo apt update
 sudo apt install python3-venv libgl1 libegl1 libxcb-cursor0 libxkbcommon-x11-0 fonts-noto-cjk pkexec acl
-python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
-./run.sh          # 默认 Hunter130S
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+./run.sh
 ```
 
-<div align="center">
+### 试试这三个实验
 
-| 策略跟踪 | 抗扰动 | 灵巧手 |
+1. **观察行走抗扰动。** 默认启动 Hunter130S。选择「键盘行走」，用 **W A S D** 移动、**Q / E** 转向。行走时按住鼠标右键拖动躯干，松开后观察机器人如何调整落脚点。
+2. **对比参考动作与策略跟踪。** 在「动作库」中选择「42 式太极拳 · 开篇」，先用「参考姿态回放」查看目标轨迹。按 **R** 复位，再切到「SuperMimic 策略跟踪」。此时策略控制关节，MuJoCo 计算接触和位移，可以对比两次播放时的脚步和重心变化。
+3. **比较不同机型的手腕动作。** 在窗口顶部切换 25 自由度版和 29 自由度版，播放同一段南拳。观察增加腕部俯仰和偏航两个自由度后，机器人如何调整手掌朝向。
+
+有动捕设备时，可以通过 Rebocap 的 VMC 数据实时驱动机身。灵巧手版还可通过 TCP 或 UDP 接收 EC 手套数据，在行走和跟随动作的同时控制手指。
+
+[回放与跟踪对比](assets/pose-replay-vs-tracking.gif) · [行走抗扰动](assets/disturbance.gif) · [震感舞](assets/dance-popping.gif) · [南拳](assets/nanquan.gif) · [太极](assets/taichi.gif)
+
+## 按任务选择仓库
+
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 运行仿真、接入遥控器、Rebocap 动捕或 EC 手套 | [hunter_sim](https://github.com/HunterOpensource/hunter_sim) · MuJoCo 桌面应用 |
+| 训练速度跟踪与跌倒起身 | [amp](https://github.com/HunterOpensource/amp/blob/main/README_zh.md) · AMP + PPO，支持平地和崎岖地形 |
+| 训练全身动作跟踪 | [supermimic](https://github.com/HunterOpensource/supermimic) · 用可微世界模型学习跟踪参考动作 |
+| 修改仿真环境、机器人资产或动作加载器 | [mjlab_research](https://github.com/HunterOpensource/mjlab_research) · SuperMimic 使用的 mjlab 研究分支 |
+| 准备实机控制电脑 | [env_installer](https://github.com/HunterOpensource/env_installer/blob/main/README.zh-CN.md) · Ubuntu 24.04 和 ROS 2 Jazzy 依赖预检与安装 |
+| 配置硬件、编译控制器并部署策略 | [hunter_deploy](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.zh-CN.md) · 电机、IMU、遥控器与策略配置 |
+
+## 选择机型
+
+在仿真窗口顶部切换机型，或用 `./run.sh --robot hunter130_25dof` 指定启动型号。下表链接指向各机型的 MJCF、URDF、网格和电机参数。
+
+| 型号 | 机身自由度 | 模型质量 | 机械配置 |
+| --- | ---: | ---: | --- |
+| [`hunter130_25dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_25dof/xmls) | 25 | 30.88 kg | Hunter130 原厂版，手腕仅支持滚转 |
+| [`hunter130_29dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_29dof/xmls) | 29 | 31.99 kg | Hunter130 机身与上臂，接入 Hunter130S 前臂 |
+| [`hunter130s`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130s/xmls) | 29 | 37.58 kg | Hunter130S 整机，每侧手腕有三个自由度 |
+
+三款机型每条腿都有 6 个自由度，腰部有 3 个自由度。25 自由度版每条手臂有 5 个自由度，另外两款每条手臂有 7 个。**两款 29 自由度机型的质量、连杆尺寸和惯量不同**，选择模型时请同时选择对应的策略和动作数据。
+
+各机型目录中的 `.xml` 是 MuJoCo 使用的 MJCF 模型，`.urdf` 描述 ROS 侧的连杆与关节，`motors.json` 按关节记录刚度、阻尼、力矩上限和动作缩放系数。
+
+用 `./run.sh --robot hunter130s_dexhand` 可启动**灵巧手仿真**。机身沿用 Hunter130S 的策略，左右手各有 21 个独立位置伺服关节。
+
+[25 自由度版行走](assets/walk-hunter130-25dof.gif) · [29 自由度版行走](assets/walk-hunter130-29dof.gif)
+
+## 训练自己的策略
+
+两条训练路线都支持三款机型，建议分别创建 Python 环境。下面以 Hunter130S 为例。
+
+### AMP 行走与跌倒恢复
+
+每款机型有 18 段 50 Hz 参考动作，其中 17 段覆盖行走、慢跑和转向，另 1 段演示跌倒后起身。训练时，PPO 根据速度跟踪等任务奖励更新策略，AMP 判别器根据参考动作评价运动风格。
+
+按 [AMP 中文指南](https://github.com/HunterOpensource/amp/blob/main/README_zh.md) 安装指定版本的 mjlab 并应用观测管理器补丁后，在 `amp` 目录用 256 个并行环境启动平地训练。将任务名末尾的 `Flat` 换成 `Rough` 可训练崎岖地形。
+
+```bash
+python -m scripts.train Hunter130S-AMP-Flat --env.scene.num-envs=256
+```
+
+### SuperMimic 全身动作跟踪
+
+SuperMimic 使用可微世界模型训练跟踪策略。`GenCoord` 用根节点和关节状态表示身体运动，`MaxCoord` 则使用各刚体的状态。桌面仿真里的实时动捕和动作库采用 `GenCoord` 策略。
+
+将 `supermimic` 和 `mjlab_research` 克隆到同一父目录，使用 Python 3.13 和 uv。在 `supermimic` 目录运行以下示例，把路径换成已适配 Hunter130S 的训练用 NPZ 文件。
+
+```bash
+uv run src/supermimic/scripts/train.py SuperMimic-GenCoord-Hunter130S \
+  --motion-file /path/to/hunter130s/taichi_1.npz \
+  --runner.run-name hunter130s-taichi
+```
+
+训练数据需要包含帧率、关节名称、关节位置与速度，以及根节点位姿和速度。仿真动作库的播放文件缺少训练所需的速度字段。多段动作和 W&B 数据源的用法见 [SuperMimic 指南](https://github.com/HunterOpensource/supermimic#readme)，完整字段见[动作加载器](https://github.com/HunterOpensource/mjlab_research/blob/main/src/mjlab/tasks/tracking/mdp/commands.py)。
+
+## 从仿真验证到实机部署
+
+桌面仿真通过 ONNX Runtime 以 50 Hz 运行机身策略，每 20 毫秒更新一次关节目标。在[仿真策略目录](https://github.com/HunterOpensource/hunter_sim/tree/main/assets/hunter_deploy/src/ec_controller/config/policy)中，每款机型都有以下三个文件。
+
+| 策略文件 | 使用场景 | 输入指令或参考动作 |
 | --- | --- | --- |
-| <img src="assets/pose-replay-vs-tracking.gif" width="300" alt="回放与跟踪对比" /> | <img src="assets/disturbance.gif" width="300" alt="110N 抗扰动" /> | <img src="assets/dexhand.gif" width="300" alt="灵巧手" /> |
-| 左：参考回放 / 右：策略跟踪 | 110 N 拉拽下继续行走 | 灵巧手变体 |
+| `amp.onnx` | 键盘或 iBUS 遥控器行走 | 前进、横移和转向速度 |
+| `mimic.onnx` | Rebocap 实时动捕 | 经校准的人体动作序列 |
+| `skills.onnx` | 动作库跟踪与回站 | 已适配当前机型的舞蹈、武术和后空翻轨迹 |
 
-| 武术 · 南拳 | 武术 · 太极 | 技巧 · 后空翻 |
-| --- | --- | --- |
-| <img src="assets/nanquan.gif" width="300" alt="南拳" /> | <img src="assets/taichi.gif" width="300" alt="太极" /> | <img src="assets/backflip.gif" width="300" alt="后空翻" /> |
+**验证部署资源**时，注意仿真默认使用 Hunter130S，实机部署默认使用 Hunter130 25 自由度版。如果两个仓库位于同一父目录，在 `hunter_sim` 目录运行以下命令，即可用部署仓库的模型和策略仿真 25 自由度版。
 
-</div>
+```bash
+./run.sh --deploy ../hunter_deploy --robot hunter130_25dof
+```
 
-### 4.5 hunter_deploy — 实机部署
-
-**仓库地址**：<https://github.com/HunterOpensource/hunter_deploy>
-
-Ubuntu 24.04 + ROS 2 Jazzy 的实机部署（默认 Hunter130 25DoF，可切 29DoF / 130S）：`./setup.sh` 安装编译后，`ros2 launch ec_controller real.launch.py` 启动控制器、`ros2 run ec_radio radio_node` 起遥控；CH4 准备 / CH5 行走 / CH6 打太极，`motion:=动作名` 可换动作库。
-
-### 4.6 env_installer — 实机环境安装器
-
-**仓库地址**：<https://github.com/HunterOpensource/env_installer>
-
-为 hunter_deploy 一键安装系统环境：ROS 2 Jazzy Desktop、控制器依赖与 Encos 软件包，支持 amd64 / arm64、中科大 / 官方 ROS 源与离线预检，并统一升级系统包、启用 SSH。
+实机控制电脑使用 Ubuntu 24.04 和 ROS 2 Jazzy。可先在 `env_installer` 目录运行 `bash install.sh --check` 离线预检，再按[实机指南](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.zh-CN.md)安装依赖并编译控制器。25 自由度版默认使用 HDV3 硬件配置，Hunter130S 有独立预设，29 自由度混装版需通过 `hardware:=` 指定实际电机映射。
 
 ---
 
-## 5. 快速开始
+模型来源与许可见[各机型说明](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots)。感谢 EncosTech、mjlab、AMP 和 SuperMimic 的贡献者。演示动作的来源与使用条件见[动作库说明](https://github.com/HunterOpensource/hunter_sim/blob/main/assets/dances/README.md)。
 
-| 仓库 | 环境要求 | 启动命令 |
-| --- | --- | --- |
-| mjlab_research | Linux + NVIDIA GPU，Python 3.11–3.14，uv | `uv run demo` |
-| amp | Linux + NVIDIA GPU，Python 3.11–3.13 | `python -m scripts.train Hunter130S-AMP-Flat --env.scene.num-envs=256` |
-| supermimic | Linux + NVIDIA GPU，Python 3.13，uv | `uv run src/supermimic/scripts/train.py SuperMimic-GenCoord-Hunter130S` |
-| hunter_sim | Ubuntu 24.04 桌面，Python 3.12 | `./run.sh` |
-
-- `supermimic` 依赖同级目录的 `mjlab_research`（editable）；`amp` 安装后需复制一次 `mjlab_patch/` 补丁；`hunter_sim` 运行时零训练依赖，可单独使用。
-
----
-
-## 6. 演示动作库
-
-`hunter_sim` 内置 11 段动作（每机型独立重定向，合计约 12 分 17 秒），支持 **SuperMimic 策略跟踪**（物理驱动）与**参考姿态回放**两种播放模式。
-
-| 动作 | 类型 | 时长 | 动作 | 类型 | 时长 |
-| --- | --- | ---: | --- | --- | ---: |
-| 震感舞 | 舞蹈 | 47.93 s | 竞赛南拳 · 选段 | 武术 | 21.30 s |
-| 霹雳舞 | 舞蹈 | 29.50 s | 段位长拳 · 二段 | 武术 | 29.56 s |
-| 曳步舞 | 舞蹈 | 32.02 s | 段位长拳 · 三段 | 武术 | 33.36 s |
-| 西海岸舞 | 舞蹈 | 39.90 s | 42 式太极拳 · 开篇 | 武术 | 60.94 s |
-| 长篇舞蹈组合 | 舞蹈 | 119.43 s | 42 式太极拳 · 长篇 | 武术 | 315.84 s |
-| 后空翻 | 技巧 | 7.10 s | | | |
-
-**来源**：[G1 Dances](https://huggingface.co/datasets/Kyry10/g1-dances)（AIST++ heldout，引用 Tsuchida 等 ISMIR 2019）· [G1 Moves](https://huggingface.co/datasets/exptech/g1-moves)（CC BY 4.0）· [KungfuAthleteBot](https://huggingface.co/datasets/LuluCao/KungfuAthleteBot)（Apache 2.0）· 后空翻自制；G1 轨迹经重采样、关节重定向与平滑适配 Hunter 各机型。
-
----
-
-## 7. 许可证与致谢
-
-- **许可**：mjlab_research / supermimic 为 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)；Hunter 机器人模型为 BSD-3-Clause；amp / hunter_sim 见各仓库；演示动作见 §6。
-- **致谢**：[mjlab](https://github.com/mujocolab/mjlab) · [Isaac Lab](https://github.com/isaac-sim/IsaacLab) / [Legged Lab](https://github.com/leggedrobotics/legged_gym) / [TienKung-Lab](https://github.com/TienKung-Lab) · [Unitree](https://github.com/unitreerobotics) · [EncosTech](https://github.com/EncosTech)；SuperMimic 参考 ControlVAE / robotic_world_model / DreamerV3；动作数据来源方见 §6。
-
----
-
-## 8. 联系与贡献
-
-- **GitHub 组织**：<https://github.com/HunterOpensource>　欢迎 Issue / PR（mjlab_research 见 [CONTRIBUTING.md](https://github.com/HunterOpensource/mjlab_research/blob/main/CONTRIBUTING.md)）。
-- 实机部署见 [hunter_deploy](https://github.com/HunterOpensource/hunter_deploy)（ROS 2，含策略模型与部署步骤）。
-
-<div align="center"><sub>© HunterOpensource · 文档与演示资产随各仓库分发</sub></div>
+欢迎在对应仓库提交 Issue 或 Pull Request。反馈问题时请附上机型、系统版本、启动命令和复现步骤。
