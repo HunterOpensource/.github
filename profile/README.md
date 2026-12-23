@@ -14,7 +14,7 @@
 
 </div>
 
-HunterOpensource 围绕 Hunter130 系列人形机器人，开放了三款机型的机械模型、训练代码、预训练策略和 ROS 2 控制器。你可以先在 MuJoCo 里体验行走和全身动作跟踪，再用自己的动作数据训练策略，最后在桌面仿真中验证准备部署到实机的模型和策略。
+HunterOpensource 开放了 Hunter130 和 Hunter130S 两款人形机器人的机械模型、训练代码、预训练策略和 ROS 2 控制器。你可以先在 MuJoCo 里体验行走和全身动作跟踪，再用自己的动作数据训练策略，最后在桌面仿真中验证准备部署到实机的模型和策略。
 
 这套工具支持两类控制任务。给出前进速度和转向指令时，**AMP** 让机器人自己决定怎样迈步。给出一段太极拳或实时动捕轨迹时，**SuperMimic** 让机器人跟随身体各部位的目标姿态，同时保持平衡。
 
@@ -36,7 +36,7 @@ python3 -m venv .venv
 
 1. **观察行走抗扰动。** 默认启动 Hunter130S。选择「键盘行走」，用 **W A S D** 移动、**Q / E** 转向。行走时按住鼠标右键拖动躯干，松开后观察机器人如何调整落脚点。
 2. **对比参考动作与策略跟踪。** 在「动作库」中选择「42 式太极拳 · 开篇」，先用「参考姿态回放」查看目标轨迹。按 **R** 复位，再切到「SuperMimic 策略跟踪」。此时策略控制关节，MuJoCo 计算接触和位移，可以对比两次播放时的脚步和重心变化。
-3. **比较不同机型的手腕动作。** 在窗口顶部切换 25 自由度版和 29 自由度版，播放同一段南拳。观察增加腕部俯仰和偏航两个自由度后，机器人如何调整手掌朝向。
+3. **比较不同机型的手腕动作。** 在窗口顶部切换 Hunter130 和 Hunter130S，分别播放同一段南拳。观察 Hunter130S 的手腕俯仰和偏航如何影响手掌朝向。
 
 有动捕设备时，可以通过 Rebocap 的 VMC 数据实时驱动机身。灵巧手版还可通过 TCP 或 UDP 接收 EC 手套数据，在行走和跟随动作的同时控制手指。
 
@@ -55,25 +55,24 @@ python3 -m venv .venv
 
 ## 选择机型
 
-在仿真窗口顶部切换机型，或用 `./run.sh --robot hunter130_25dof` 指定启动型号。下表链接指向各机型的 MJCF、URDF、网格和电机参数。
+在仿真窗口顶部切换机型，或用 `./run.sh --robot hunter130` 指定启动型号。下表链接指向各机型的 MJCF、URDF、网格和电机参数。
 
 | 型号 | 机身自由度 | 模型质量 | 机械配置 |
 | --- | ---: | ---: | --- |
-| [`hunter130_25dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_25dof/xmls) | 25 | 30.88 kg | Hunter130 原厂版，手腕仅支持滚转 |
-| [`hunter130_29dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_29dof/xmls) | 29 | 31.99 kg | Hunter130 机身与上臂，接入 Hunter130S 前臂 |
-| [`hunter130s`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130s/xmls) | 29 | 37.58 kg | Hunter130S 整机，每侧手腕有三个自由度 |
+| [Hunter130](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130/xmls) | 25 | 30.88 kg | 手腕仅支持滚转 |
+| [Hunter130S](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130s/xmls) | 29 | 37.58 kg | 手腕支持滚转、俯仰和偏航 |
 
-三款机型每条腿都有 6 个自由度，腰部有 3 个自由度。25 自由度版每条手臂有 5 个自由度，另外两款每条手臂有 7 个。**两款 29 自由度机型的质量、连杆尺寸和惯量不同**，选择模型时请同时选择对应的策略和动作数据。
+两款机型每条腿都有 6 个自由度，腰部有 3 个自由度。Hunter130 每条手臂有 5 个自由度，Hunter130S 每条手臂有 7 个。请选择与机型匹配的策略和动作数据。
 
 各机型目录中的 `.xml` 是 MuJoCo 使用的 MJCF 模型，`.urdf` 描述 ROS 侧的连杆与关节，`motors.json` 按关节记录刚度、阻尼、力矩上限和动作缩放系数。
 
 用 `./run.sh --robot hunter130s_dexhand` 可启动**灵巧手仿真**。机身沿用 Hunter130S 的策略，左右手各有 21 个独立位置伺服关节。
 
-[25 自由度版行走](assets/walk-hunter130-25dof.gif) · [29 自由度版行走](assets/walk-hunter130-29dof.gif)
+[Hunter130 行走](assets/walk-hunter130.gif) · [Hunter130S 行走](assets/walk-hunter130s.gif)
 
 ## 训练自己的策略
 
-两条训练路线都支持三款机型，建议分别创建 Python 环境。下面以 Hunter130S 为例。
+AMP 和 SuperMimic 都支持 Hunter130 和 Hunter130S，建议分别创建 Python 环境。下面以 Hunter130S 为例。
 
 ### AMP 行走与跌倒恢复
 
@@ -109,13 +108,13 @@ uv run src/supermimic/scripts/train.py SuperMimic-GenCoord-Hunter130S \
 | `mimic.onnx` | Rebocap 实时动捕 | 经校准的人体动作序列 |
 | `skills.onnx` | 动作库跟踪与回站 | 已适配当前机型的舞蹈、武术和后空翻轨迹 |
 
-**验证部署资源**时，注意仿真默认使用 Hunter130S，实机部署默认使用 Hunter130 25 自由度版。如果两个仓库位于同一父目录，在 `hunter_sim` 目录运行以下命令，即可用部署仓库的模型和策略仿真 25 自由度版。
+**验证部署资源**时，注意仿真默认使用 Hunter130S，实机部署默认使用 Hunter130。如果两个仓库位于同一父目录，在 `hunter_sim` 目录运行以下命令，即可用部署仓库的模型和策略仿真 Hunter130。
 
 ```bash
-./run.sh --deploy ../hunter_deploy --robot hunter130_25dof
+./run.sh --deploy ../hunter_deploy --robot hunter130
 ```
 
-实机控制电脑使用 Ubuntu 24.04 和 ROS 2 Jazzy。可先在 `env_installer` 目录运行 `bash install.sh --check` 离线预检，再按[实机指南](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.zh-CN.md)安装依赖并编译控制器。25 自由度版默认使用 HDV3 硬件配置，Hunter130S 有独立预设，29 自由度混装版需通过 `hardware:=` 指定实际电机映射。
+实机控制电脑使用 Ubuntu 24.04 和 ROS 2 Jazzy。可先在 `env_installer` 目录运行 `bash install.sh --check` 离线预检，再按[实机指南](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.zh-CN.md)安装依赖并编译控制器。Hunter130 默认使用 HDV3 硬件配置，Hunter130S 有独立预设。
 
 ---
 

@@ -14,7 +14,7 @@
 
 </div>
 
-HunterOpensource brings together robot models, training code, pretrained policies and ROS 2 controllers for three Hunter130 humanoids. Start with walking and whole-body motion tracking in MuJoCo, train a policy on your own clips, then test the models and policies you plan to deploy on hardware.
+HunterOpensource brings together robot models, training code, pretrained policies and ROS 2 controllers for Hunter130 and Hunter130S. Start with walking and whole-body motion tracking in MuJoCo, train a policy on your own clips, then test the models and policies you plan to deploy on hardware.
 
 The two training projects take different inputs. Give **AMP** a target speed and turn rate, and the robot chooses where to step. Give **SuperMimic** a tai chi sequence or a live motion capture stream, and the robot follows the target poses while balancing.
 
@@ -36,7 +36,7 @@ python3 -m venv .venv
 
 1. **Disturb the robot as it walks.** The simulator starts with Hunter130S. Select **键盘行走** (keyboard control), use **W A S D** to move and **Q / E** to turn. Right-click and drag the torso, then release it and watch how the robot adjusts its next step.
 2. **Compare replay with policy tracking.** In **动作库** (motion library), choose the opening of the 42-form tai chi routine. Use **参考姿态回放** to see the target poses. Press **R** to reset, then try **SuperMimic 策略跟踪**. The policy now controls the joints while MuJoCo computes contacts and motion. Compare foot placement and weight shifts between runs.
-3. **Compare wrist motion.** Use the top bar to switch between the 25 DoF and 29 DoF Hunter130 models. Play the same Nanquan clip on both and watch how wrist pitch and yaw affect palm orientation.
+3. **Compare wrist motion.** Switch between Hunter130 and Hunter130S in the top bar and play the same Nanquan clip on each. Watch how wrist pitch and yaw on Hunter130S affect palm orientation.
 
 With a Rebocap tracker, you can drive the body in real time over VMC. The dexterous hand variant also accepts EC glove data over TCP or UDP, so you can move the fingers while walking or tracking a motion.
 
@@ -55,25 +55,24 @@ With a Rebocap tracker, you can drive the body in real time over VMC. The dexter
 
 ## Choose a robot
 
-Switch robots in the top bar or launch a model directly with `./run.sh --robot hunter130_25dof`. Each model link opens its MJCF, URDF, meshes and motor parameters.
+Switch robots in the top bar or launch a model directly with `./run.sh --robot hunter130`. Each model link opens its MJCF, URDF, meshes and motor parameters.
 
 | Model | Body DoF | Model mass | Configuration |
 | --- | ---: | ---: | --- |
-| [`hunter130_25dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_25dof/xmls) | 25 | 30.88 kg | Original Hunter130 with roll-only wrists |
-| [`hunter130_29dof`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130_29dof/xmls) | 29 | 31.99 kg | Hunter130 body and upper arms with Hunter130S forearms |
-| [`hunter130s`](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130s/xmls) | 29 | 37.58 kg | Hunter130S with three axes per wrist |
+| [Hunter130](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130/xmls) | 25 | 30.88 kg | Roll-only wrists |
+| [Hunter130S](https://github.com/HunterOpensource/hunter_deploy/tree/main/src/ec_description/robots/hunter130s/xmls) | 29 | 37.58 kg | Wrist roll, pitch and yaw |
 
-All three robots have six degrees of freedom per leg and three at the waist. The 25 DoF model has five per arm, and the other two have seven. **The two 29 DoF robots differ in mass, link dimensions and inertia.** Use the policies and motion files for the exact model you select.
+Both robots have six degrees of freedom per leg and three at the waist. Hunter130 has five per arm and Hunter130S has seven. Use the policies and motion files for the model you select.
 
 Each directory contains a MuJoCo model (`.xml`), a ROS robot description (`.urdf`) and a `motors.json` file with per-joint stiffness, damping, torque limits and action scales.
 
 For **dexterous hands**, run `./run.sh --robot hunter130s_dexhand`. The simulator reuses the Hunter130S body policy and controls 21 finger joints per hand with position servos.
 
-[25 DoF walking](assets/walk-hunter130-25dof.gif) · [29 DoF walking](assets/walk-hunter130-29dof.gif)
+[Hunter130 walking](assets/walk-hunter130.gif) · [Hunter130S walking](assets/walk-hunter130s.gif)
 
 ## Train your own policy
 
-Both training projects support all three robots. Use a separate Python environment for each project. The examples below use Hunter130S.
+AMP and SuperMimic support Hunter130 and Hunter130S. Use a separate Python environment for each project. The examples below use Hunter130S.
 
 ### AMP locomotion and fall recovery
 
@@ -109,13 +108,13 @@ The simulator runs body policies through ONNX Runtime at 50 Hz, updating joint t
 | `mimic.onnx` | Live Rebocap tracking | Calibrated human motion stream |
 | `skills.onnx` | Motion library and return to standing | Dance, martial arts and backflip clips retargeted to the selected robot |
 
-**Deployment.** The simulator defaults to Hunter130S, while hardware deployment defaults to the 25 DoF Hunter130. With the two repositories side by side, run this command from `hunter_sim` to simulate the 25 DoF model with the deployment repository’s policies.
+**Deployment.** The simulator defaults to Hunter130S and hardware deployment defaults to Hunter130. With the two repositories side by side, run the following command from `hunter_sim` to test Hunter130 with the deployment repository’s model and policies.
 
 ```bash
-./run.sh --deploy ../hunter_deploy --robot hunter130_25dof
+./run.sh --deploy ../hunter_deploy --robot hunter130
 ```
 
-The control computer uses Ubuntu 24.04 and ROS 2 Jazzy. Run `bash install.sh --check` from `env_installer` for an offline check, then follow the [hardware guide](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.md) to install dependencies and build the controllers. The 25 DoF robot defaults to HDV3, Hunter130S has its own preset, and the hybrid 29 DoF model requires an explicit motor mapping via `hardware:=`.
+The control computer uses Ubuntu 24.04 and ROS 2 Jazzy. Run `bash install.sh --check` from `env_installer` for an offline check, then follow the [hardware guide](https://github.com/HunterOpensource/hunter_deploy/blob/main/README.md) to install dependencies and build the controllers. Hunter130 defaults to the HDV3 hardware preset. Hunter130S has its own preset.
 
 ---
 
